@@ -45,7 +45,7 @@ class IYUUAutoSeed(_PluginBase):
     # 插件图标
     plugin_icon = "IYUU.png"
     # 插件版本
-    plugin_version = "2.36"
+    plugin_version = "2.36.1"
     # 插件作者
     plugin_author = "jxxghp,CKun"
     # 作者主页
@@ -2467,6 +2467,33 @@ class IYUUAutoSeed(_PluginBase):
             """
             return {found.strip("{}") or "id" for found in re.findall(r"\{\w*\}", text or "")}
 
+        def __is_hddolby(url: str):
+            """
+            判断是否为HDDolby站点
+
+            站点域名已由 hddolby.com 变更为 uhddolby.com，显式匹配新旧两个域名，
+            避免仅靠旧域名子串命中新域名
+            """
+            return any(
+                domain in (url or "").lower()
+                for domain in ("uhddolby.com", "hddolby.com")
+            )
+
+        def __get_hddolby_torrent_url(tid: str, token: str):
+            """
+            使用HDDolby站点配置中的token作为downhash生成种子下载链接
+            """
+            if not tid:
+                logger.error("HDDolby种子ID为空")
+                return None
+            if not token:
+                logger.error("HDDolby站点的token未配置,请于站点配置中的 API->请求头 配置")
+                return None
+            return urljoin(
+                site.get("url"),
+                f"download.php?id={tid}&downhash={token}"
+            )
+
         def __fill(values: dict) -> Tuple[str, set]:
             """
             替换已知占位符，返回链接与仍未填充的占位符
@@ -2592,6 +2619,16 @@ class IYUUAutoSeed(_PluginBase):
             return None
 
         try:
+            if __is_hddolby(site.get("url")):
+                # HDDolby uses the token from the site config as downhash to build
+                # the download URL directly; the IYUU template and the detail
+                # page are both unreliable for this site.
+                hddolby_url = __get_hddolby_torrent_url(
+                    tid=seed.get("torrent_id"),
+                    token=site.get("token"),
+                )
+                if hddolby_url:
+                    return hddolby_url, False
             placeholders = __placeholders(template)
             if "download-link" in template:
                 # 用站点存取令牌换取签名下载链接
