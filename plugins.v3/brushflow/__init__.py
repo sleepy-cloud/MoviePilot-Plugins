@@ -229,7 +229,7 @@ class BrushFlow(_PluginBase):
     plugin_name = "站点刷流"
     plugin_desc = "自动托管多个站点刷流任务，并独立调度、统计与诊断。"
     plugin_icon = "brush-flow.png"
-    plugin_version = "6.1.12"
+    plugin_version = "6.1.12.1"
     plugin_author = "jxxghp,InfinityPacer,Seed680"
     author_url = "https://github.com/InfinityPacer"
     plugin_config_prefix = "brushflow_"
@@ -1816,7 +1816,17 @@ class BrushFlow(_PluginBase):
             if len(seeder_range) > 1 and not seeder_range[0] <= seeders <= seeder_range[1]:
                 return False, "做种人数不在范围内"
         if task.pubtime:
-            pubdate_minutes = self.__get_pubminutes(torrent.pubdate) - task.timezone_offset * 60
+            if task.site_id == 57 and torrent.freedate:
+                # Site 57 (revival zone): judge entry time into the revival zone,
+                # derived from the free deadline (entry = freedate - 7 days)
+                try:
+                    freedate_dt = datetime.strptime(str(torrent.freedate), "%Y-%m-%d %H:%M:%S")
+                    entry_minutes = (datetime.now() - (freedate_dt - timedelta(days=7))).total_seconds() / 60
+                    pubdate_minutes = max(entry_minutes, 0.0)
+                except (TypeError, ValueError):
+                    pubdate_minutes = self.__get_pubminutes(torrent.pubdate) - task.timezone_offset * 60
+            else:
+                pubdate_minutes = self.__get_pubminutes(torrent.pubdate) - task.timezone_offset * 60
             pubtime_range = [float(value) for value in task.pubtime.split("-")]
             if len(pubtime_range) == 1 and pubdate_minutes > pubtime_range[0]:
                 return False, "发布时间超过上限"
