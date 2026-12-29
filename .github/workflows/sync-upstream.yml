@@ -77,7 +77,29 @@ jobs:
             exit 1
           fi
 
+          # 上游已删除 sync-upstream.yml，本 fork 的同步提交修改它，rebase 必然
+          # modify/delete 冲突。自动保留本 fork 版本（--theirs）后继续；
+          # 出现其他冲突才走下面的人工 PR 流程。
+          rebase_ok=false
           if git rebase upstream/main; then
+            rebase_ok=true
+          else
+            for _ in 1 2 3 4 5; do
+              conflicts="$(git diff --name-only --diff-filter=U)"
+              if [ "$conflicts" = ".github/workflows/sync-upstream.yml" ]; then
+                git checkout --theirs .github/workflows/sync-upstream.yml
+                git add .github/workflows/sync-upstream.yml
+                if GIT_EDITOR=true git rebase --continue; then
+                  rebase_ok=true
+                  break
+                fi
+              else
+                break
+              fi
+            done
+          fi
+
+          if [ "$rebase_ok" = "true" ]; then
             echo "✅ Clean rebase — pushing to main (force-with-lease)."
             git push --force-with-lease origin main
             echo "::notice::Synced upstream to main successfully (linear history, no merge commits)."
